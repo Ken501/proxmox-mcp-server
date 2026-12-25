@@ -24,7 +24,9 @@ type guestArgs struct {
 func (t *tools) addRead() {
 	ro := api.ReadOnly
 	add(t, ro, reads, "get_cluster_status", "Cluster status",
-		"Shows the cluster's name, quorum, Proxmox VE version and which nodes are online. Start here to check overall health.", t.clusterStatus)
+		"Shows the cluster's name, quorum, Proxmox VE version and which nodes are online. Start here to check overall health; get_ceph_status has the health of Ceph storage.", t.clusterStatus)
+	add(t, ro, reads, "get_ceph_status", "Ceph status",
+		"Shows Ceph's health and what is wrong with it, its capacity and activity, and each OSD's state and latency, slowest first. Use it when storage or guests are slow.", t.cephStatus)
 	add(t, ro, reads, "list_nodes", "List nodes",
 		"Lists the nodes with their status, uptime, CPU, memory and root disk use.", t.listNodes)
 	add(t, ro, reads, "list_guests", "List guests",

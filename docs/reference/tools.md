@@ -7,6 +7,7 @@ A tool exists only if the server's [mode](../configuration.md#modes) allows it.
 | Tool | Shows |
 | --- | --- |
 | `get_cluster_status` | Quorum, version, and which nodes are online |
+| `get_ceph_status` | Ceph's health, capacity and activity, and each OSD's latency |
 | `list_nodes` | Nodes with uptime, CPU, memory and disk use |
 | `list_guests` | VMs and containers, filtered by node, type, status, name, tag or pool |
 | `get_guest` | A guest's status and whole configuration |
