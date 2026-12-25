@@ -63,6 +63,8 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	answers := map[string]string{
+		"/cluster/resources?type=node":       `[{"type":"node","node":"pve1","status":"online"}]`,
+		"/nodes/pve1/status":                 `{"small":1,"large":"` + strings.Repeat("x", maxResult) + `"}`,
 		"/version":                           `{"version":"9.3.1"}`,
 		"/cluster/status":                    `[{"type":"cluster","name":"lab","quorate":1},{"type":"node","name":"pve1","online":1,"ip":"192.0.2.1"}]`,
 		"/cluster/backup":                    `[{"id":"nightly","schedule":"02:00"}]`,
@@ -242,6 +244,29 @@ func TestReading(t *testing.T) {
 		if !ok || !strings.Contains(out, tt.want) || (tt.not != "" && strings.Contains(out, tt.not)) {
 			t.Errorf("%s %v = %s; want %q and not %q", tt.tool, tt.args, out, tt.want, tt.not)
 		}
+	}
+}
+
+// Mistakes get an answer that helps to correct them, not an empty result.
+func TestReadingMistakes(t *testing.T) {
+	s, _ := connect(t, nil)
+	for _, tt := range []struct {
+		tool string
+		args map[string]any
+		want string
+	}{
+		{"list_guests", map[string]any{"node": "pve9"}, "the nodes are: pve1"},
+		{"list_guests", map[string]any{"status": "Running"}, "running or stopped"},
+		{"list_storage", map[string]any{"node": "pve9"}, "the nodes are: pve1"},
+		{"api_read", map[string]any{"path": "/nodes/pve1/status"}, "small (0.0 KB)"},
+		{"api_read", map[string]any{"path": "/nodes/pve1/status", "fields": []string{"smal"}}, "it has: large, small"},
+	} {
+		if out, ok := call(t, s, tt.tool, tt.args); ok || !strings.Contains(out, tt.want) {
+			t.Errorf("%s %v = %v %s; want an error with %q", tt.tool, tt.args, ok, out, tt.want)
+		}
+	}
+	if out, ok := call(t, s, "api_read", map[string]any{"path": "/nodes/pve1/status", "fields": []string{"small"}}); !ok || !strings.Contains(out, `"small":1`) {
+		t.Errorf("one field of a large result = %s", out)
 	}
 }
 

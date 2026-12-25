@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -155,6 +156,12 @@ func (t *tools) listGuests(ctx context.Context, in listGuestsArgs) (any, error) 
 	if in.Type != "" && in.Type != "qemu" && in.Type != "lxc" {
 		return nil, errors.New("type must be qemu or lxc")
 	}
+	if in.Status != "" && in.Status != "running" && in.Status != "stopped" {
+		return nil, errors.New("status must be running or stopped")
+	}
+	if err := t.checkNode(ctx, in.Node); err != nil {
+		return nil, err
+	}
 	rs, err := t.pve.Resources(ctx, "vm")
 	if err != nil {
 		return nil, err
@@ -174,6 +181,27 @@ func (t *tools) listGuests(ctx context.Context, in listGuestsArgs) (any, error) 
 		result["note"] = "Proxmox lists only what the API token may see. If there should be guests, check the token's permissions (VM.Audit)."
 	}
 	return result, nil
+}
+
+// checkNode returns an error that names the cluster's nodes when it has none called name.
+// Without it, a filter on a misspelled node looks like an empty node.
+func (t *tools) checkNode(ctx context.Context, name string) error {
+	if name == "" {
+		return nil
+	}
+	rs, err := t.pve.Resources(ctx, "node")
+	if err != nil {
+		return err
+	}
+	var names []string
+	for _, r := range rs {
+		names = append(names, r.Node)
+	}
+	if slices.Contains(names, name) {
+		return nil
+	}
+	slices.Sort(names)
+	return fmt.Errorf("there is no node %q; the nodes are: %s", name, strings.Join(names, ", "))
 }
 
 func (t *tools) getGuest(ctx context.Context, in guestArgs) (any, error) {
@@ -229,6 +257,10 @@ func (t *tools) guestAddresses(ctx context.Context, in guestArgs) (any, error) {
 			} `json:"result"`
 		}
 		if err := t.pve.Get(ctx, r.Path()+"/agent/network-get-interfaces", nil, &agent); err != nil {
+			var apiErr *proxmox.APIError
+			if errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusForbidden {
+				return nil, fmt.Errorf("the API token may not ask the QEMU guest agent; it needs VM.GuestAgent.Audit on the VM, or VM.Monitor before Proxmox VE 9: %w", err)
+			}
 			return nil, fmt.Errorf("ask the QEMU guest agent, which must be installed in the VM and enabled in its options: %w", err)
 		}
 		for _, i := range agent.Result {
@@ -282,6 +314,9 @@ type listStorageArgs struct {
 }
 
 func (t *tools) listStorage(ctx context.Context, in listStorageArgs) (any, error) {
+	if err := t.checkNode(ctx, in.Node); err != nil {
+		return nil, err
+	}
 	rs, err := t.pve.Resources(ctx, "storage")
 	if err != nil {
 		return nil, err

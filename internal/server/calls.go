@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -135,10 +136,34 @@ func (t *tools) read(ctx context.Context, e api.Endpoint, vars map[string]string
 		}
 		out["returned"], data = len(list), list
 	} else {
+		if object, ok := data.(map[string]any); ok {
+			if err := checkObject(object, in.Fields); err != nil {
+				return nil, err
+			}
+		}
 		data = keep(data, in.Fields)
 	}
 	out["data"] = data
 	return bounded(out)
+}
+
+// checkObject returns an error that names an object's fields when it has none of the wanted
+// ones, or is too large to return.
+func checkObject(object map[string]any, fields []string) error {
+	kept, _ := keep(object, fields).(map[string]any)
+	if len(fields) > 0 && len(kept) == 0 && len(object) > 0 {
+		return fmt.Errorf("the result has none of these fields; it has: %s", strings.Join(slices.Sorted(maps.Keys(object)), ", "))
+	}
+	raw, err := json.Marshal(kept)
+	if err != nil || len(raw) <= maxResult {
+		return err
+	}
+	var sizes []string
+	for _, k := range slices.Sorted(maps.Keys(kept)) {
+		b, _ := json.Marshal(kept[k])
+		sizes = append(sizes, fmt.Sprintf("%s (%.1f KB)", k, float64(len(b))/1000))
+	}
+	return fmt.Errorf("the result is %d KB, more than the limit of %d KB: choose from its fields with fields: %s", len(raw)/1000, maxResult/1000, strings.Join(sizes, ", "))
 }
 
 // keep returns only the given fields of an object.
