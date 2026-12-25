@@ -1,0 +1,11 @@
+proxmox-mcp-server
+Licensed under the GNU General Public License, version 3 (see LICENSE).
+
+internal/api/schema.json.gz and docs/reference/api-calls.md are derived from the API
+definition that Proxmox Server Solutions GmbH publishes for the Proxmox VE API viewer
+(https://pve.proxmox.com/pve-docs/api-viewer/). It is generated from the Proxmox VE
+sources, Copyright (C) Proxmox Server Solutions GmbH, licensed under the GNU Affero
+General Public License, version 3 (https://www.gnu.org/licenses/agpl-3.0.html).
+
+Proxmox is a registered trademark of Proxmox Server Solutions GmbH. This project is not
+affiliated with or endorsed by Proxmox Server Solutions GmbH.

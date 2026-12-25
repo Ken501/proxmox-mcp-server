@@ -1,0 +1,115 @@
+{{- $url := required "proxmox.url is required" .Values.proxmox.url }}
+{{- $secret := required "proxmox.existingSecret is required: create a Secret with the keys tokenID and tokenSecret" .Values.proxmox.existingSecret }}
+{{- $auth := required "auth.existingSecret is required: create a Secret with the key token" .Values.auth.existingSecret }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "proxmox-mcp-server.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "proxmox-mcp-server.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "proxmox-mcp-server.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "proxmox-mcp-server.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      # The server never talks to the Kubernetes API.
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: server
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - --transport=http
+            - --listen=:8000
+            - --mode={{ .Values.mode }}
+            - --log-level={{ .Values.logLevel }}
+            {{- with .Values.apiTools }}
+            - --api-tools={{ join "," . }}
+            {{- end }}
+          env:
+            - name: PROXMOX_URL
+              value: {{ $url | quote }}
+            - name: PROXMOX_TOKEN_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secret }}
+                  key: tokenID
+            - name: PROXMOX_TOKEN_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secret }}
+                  key: tokenSecret
+            - name: PROXMOX_MCP_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $auth }}
+                  key: token
+            - name: PROXMOX_INSECURE_SKIP_VERIFY
+              value: {{ .Values.proxmox.insecureSkipVerify | quote }}
+            {{- if .Values.proxmox.caConfigMap }}
+            - name: PROXMOX_CA_FILE
+              value: /etc/proxmox-ca/ca.crt
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8000
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          {{- if .Values.proxmox.caConfigMap }}
+          volumeMounts:
+            - name: proxmox-ca
+              mountPath: /etc/proxmox-ca
+              readOnly: true
+          {{- end }}
+      {{- if .Values.proxmox.caConfigMap }}
+      volumes:
+        - name: proxmox-ca
+          configMap:
+            name: {{ .Values.proxmox.caConfigMap }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

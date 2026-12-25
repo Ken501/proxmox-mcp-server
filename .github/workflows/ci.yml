@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Lint and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+
+      # docs/reference/api-calls.md must match the API definition
+      - name: Check generated docs
+        run: make verify
+
+      - name: Lint
+        run: make lint
+
+      - name: Test
+        run: go test -race ./...
+
+      - name: Lint and render the chart
+        run: make helm-lint
+
+  image:
+    name: Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Create the builder
+        run: docker buildx create --use --driver-opt image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+
+      - name: Build for amd64 and arm64
+        run: docker buildx build --platform linux/amd64,linux/arm64 .
+
+  chart:
+    name: Install the chart in kind
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+
+      - name: Test
+        run: hack/test-chart.sh
+
+  proxmox:
+    name: Test against Proxmox VE
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+
+      - name: Test
+        run: test/e2e/run.sh
