@@ -1,0 +1,106 @@
+name: Publish
+
+# Runs after every Release run on main. It always pushes the image as `main`; when Release
+# tagged the commit vX.Y.Z, it also pushes the image as `vX.Y.Z` and `latest`, the Helm
+# chart as X.Y.Z, and adds binaries to the GitHub Release.
+on:
+  workflow_run:
+    workflows:
+      - Release
+    types:
+      - completed
+
+permissions: {}
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Image, chart and binaries
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # upload to the release
+      packages: write
+      id-token: write # sign the attestations
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0 # tags
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+
+      - name: Find the release tag
+        id: release
+        run: |
+          tag=$(git tag --points-at HEAD | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Release tag: ${tag:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
+          repo="${GITHUB_REPOSITORY,,}"
+          echo "IMAGE=ghcr.io/$repo" >> "$GITHUB_ENV"
+          echo "CHARTS=oci://ghcr.io/${repo%%/*}/charts" >> "$GITHUB_ENV"
+
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          echo "$GH_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and push the image
+        id: image
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          tags=(-t "$IMAGE:main")
+          version="main-$(git rev-parse --short=7 HEAD)"
+          if [ -n "$TAG" ]; then
+            tags+=(-t "$IMAGE:$TAG" -t "$IMAGE:latest")
+            version="$TAG"
+          fi
+          docker buildx create --use --driver-opt image=mirror.gcr.io/moby/buildkit:buildx-stable-1
+          docker buildx build --platform linux/amd64,linux/arm64 --build-arg VERSION="$version" "${tags[@]}" --metadata-file meta.json --push .
+          echo "digest=$(jq -r '."containerimage.digest"' meta.json)" >> "$GITHUB_OUTPUT"
+          echo "Pushed $IMAGE: ${tags[*]//-t /}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Attest the image
+        uses: actions/attest@v4
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.image.outputs.digest }}
+          push-to-registry: true
+
+      - name: Push the Helm chart
+        if: steps.release.outputs.tag != ''
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          helm package charts/proxmox-mcp-server --version "${TAG#v}" --app-version "$TAG" --destination dist/chart
+          helm push "dist/chart/proxmox-mcp-server-${TAG#v}.tgz" "$CHARTS"
+          echo "Pushed $CHARTS/proxmox-mcp-server:${TAG#v}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Build the binaries
+        if: steps.release.outputs.tag != ''
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: hack/build-binaries.sh "$TAG"
+
+      - name: Attest the binaries
+        if: steps.release.outputs.tag != ''
+        uses: actions/attest@v4
+        with:
+          subject-checksums: dist/bin/checksums.txt
+
+      - name: Add the binaries to the release
+        if: steps.release.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: gh release upload "$TAG" dist/bin/* --clobber

@@ -1,0 +1,15 @@
+proxmox-mcp-server runs in {{ .Values.mode }} mode for {{ .Values.proxmox.url }}.
+{{- if .Values.ingress.enabled }}
+
+Clients connect to http{{ if .Values.ingress.tls.enabled }}s{{ end }}://{{ .Values.ingress.host }}/mcp
+{{- else }}
+
+Clients in the cluster connect to http://{{ include "proxmox-mcp-server.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}/mcp
+From your computer, forward the port first:
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "proxmox-mcp-server.fullname" . }} 8000:{{ .Values.service.port }}
+
+and connect to http://127.0.0.1:8000/mcp
+{{- end }}
+
+They must send the access token from the Secret {{ .Values.auth.existingSecret }}.

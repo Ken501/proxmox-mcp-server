@@ -1,0 +1,89 @@
+# Default values for proxmox-mcp-server. docs/install/kubernetes.md describes them.
+
+# -- What the server may do: read-only, operate, manage or admin.
+mode: read-only
+
+# -- Also add one tool per API call for these groups, for example [qemu, lxc], or [all].
+apiTools: []
+
+# -- Log level: debug, info, warn or error.
+logLevel: info
+
+proxmox:
+  # -- URL of the Proxmox VE API, for example https://pve.example.com:8006. Required.
+  url: ""
+  # -- Name of a Secret with the keys `tokenID` (user@realm!token) and `tokenSecret`.
+  # Required; the chart never creates it.
+  existingSecret: ""
+  # -- Name of a ConfigMap whose `ca.crt` key holds the CA that signed the API's
+  # certificate. Use it for self-signed certificates.
+  caConfigMap: ""
+  # -- Turn off certificate checks. Prefer caConfigMap.
+  insecureSkipVerify: false
+
+auth:
+  # -- Name of a Secret whose `token` key holds the access token that clients must send,
+  # at least 32 characters. Required; the chart never creates it.
+  existingSecret: ""
+
+# -- Replicas. The server keeps no state, so any number works.
+replicaCount: 1
+
+image:
+  repository: ghcr.io/ken501/proxmox-mcp-server
+  # -- Image tag. Defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+service:
+  type: ClusterIP
+  port: 8000
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  # -- Host name, for example mcp.example.com. Required when the Ingress is on.
+  host: ""
+  tls:
+    # -- Serve HTTPS. Without it, the access token crosses the network in the clear.
+    enabled: true
+    # -- Secret with the certificate. Empty uses the ingress controller's default one.
+    secretName: ""
+
+podAnnotations: {}
+podLabels: {}
+
+# The pod meets the Kubernetes "restricted" Pod Security Standard. Any UID and GID work;
+# set them to null to let the platform choose (OpenShift).
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 256Mi
+
+priorityClassName: ""
+nodeSelector: {}
+tolerations: []
+affinity: {}
