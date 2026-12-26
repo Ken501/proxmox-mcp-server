@@ -42,6 +42,8 @@ Not sure? Start with read-only. You can switch later.
 
 Then [connect your client](docs/clients.md): Claude Code, Claude Desktop, VS Code, Cursor.
 
+Already installed? [Update to a new version](docs/install/update.md).
+
 ## Documentation
 
 - [Configuration](docs/configuration.md): every setting, and the four modes

@@ -36,4 +36,4 @@ go install github.com/Ken501/proxmox-mcp-server@latest
 
 ## Next
 
-[Connect your client](../clients.md).
+[Connect your client](../clients.md). For later: [how to update](update.md).
