@@ -63,8 +63,12 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	answers := map[string]string{
-		"/cluster/resources?type=node":       `[{"type":"node","node":"pve1","status":"online"}]`,
-		"/nodes/pve1/status":                 `{"small":1,"large":"` + strings.Repeat("x", maxResult) + `"}`,
+		"/cluster/resources?type=node": `[{"type":"node","node":"pve1","status":"online"}]`,
+		"/nodes/pve1/status":           `{"small":1,"large":"` + strings.Repeat("x", maxResult) + `"}`,
+		"/cluster/ceph/status": `{"health":{"status":"HEALTH_WARN","checks":{"SLOW_OPS":{"severity":"HEALTH_WARN","summary":{"message":"slow ops"},"detail":[{"message":" osd.1 is slow"}]}}},
+			"pgmap":{"bytes_used":1073741824,"bytes_total":4294967296,"pgs_by_state":[{"state_name":"active+clean","count":33}]}}`,
+		"/nodes/pve1/ceph/osd": `{"root":{"children":[{"type":"root","children":[{"type":"host","children":[{"type":"osd","name":"osd.0","host":"pve1","status":"up","in":1,"commit_latency_ms":3}]},
+			{"type":"host","children":[{"type":"osd","name":"osd.1","host":"pve2","status":"up","in":1,"commit_latency_ms":3366}]}]}]}}`,
 		"/version":                           `{"version":"9.3.1"}`,
 		"/cluster/status":                    `[{"type":"cluster","name":"lab","quorate":1},{"type":"node","name":"pve1","online":1,"ip":"192.0.2.1"}]`,
 		"/cluster/backup":                    `[{"id":"nightly","schedule":"02:00"}]`,
@@ -170,10 +174,10 @@ func TestToolsPerMode(t *testing.T) {
 		count    int
 		has, not []string
 	}{
-		api.ReadOnly: {15, []string{"list_guests", "api_read"}, []string{"start_guest", "api_write", "api_delete"}},
-		api.Operate:  {22, []string{"start_guest", "api_write"}, []string{"delete_guest", "api_delete"}},
-		api.Manage:   {30, []string{"delete_guest", "api_delete"}, []string{"upload_file"}},
-		api.Admin:    {30, []string{"api_delete"}, nil},
+		api.ReadOnly: {16, []string{"list_guests", "api_read"}, []string{"start_guest", "api_write", "api_delete"}},
+		api.Operate:  {23, []string{"start_guest", "api_write"}, []string{"delete_guest", "api_delete"}},
+		api.Manage:   {31, []string{"delete_guest", "api_delete"}, []string{"upload_file"}},
+		api.Admin:    {31, []string{"api_delete"}, nil},
 	} {
 		t.Run(mode.String(), func(t *testing.T) {
 			s, _ := connect(t, func(o *Options) { o.Mode = mode })
@@ -227,6 +231,8 @@ func TestReading(t *testing.T) {
 		want, not string
 	}{
 		{"get_cluster_status", nil, `"quorate":true`, ""},
+		{"get_ceph_status", nil, `"details":["osd.1 is slow"]`, ""},
+		{"get_ceph_status", nil, `"osds":[{"name":"osd.1","host":"pve2"`, "note"},
 		{"list_guests", map[string]any{"tag": "prod"}, `"memory_used_gib":1`, "dns"},
 		{"list_guests", map[string]any{"templates": true}, "debian", "web"},
 		{"get_guest", map[string]any{"vmid": 100}, "[redacted]", "hunter2"},
