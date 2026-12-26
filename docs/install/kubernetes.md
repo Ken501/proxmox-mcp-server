@@ -118,4 +118,4 @@ spec:
 
 ## Next
 
-[Connect your client](../clients.md#a-shared-server).
+[Connect your client](../clients.md#a-shared-server). For later: [how to update](update.md).

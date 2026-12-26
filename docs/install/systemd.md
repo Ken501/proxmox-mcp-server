@@ -36,4 +36,4 @@ Proxmox node itself.
 `journalctl -u proxmox-mcp-server` shows the log. To reach the service from other computers,
 put a reverse proxy with HTTPS in front of it.
 
-Next: [connect your client](../clients.md#a-shared-server).
+Next: [connect your client](../clients.md#a-shared-server). For later: [how to update](update.md).
